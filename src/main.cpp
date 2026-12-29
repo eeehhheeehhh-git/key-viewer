@@ -6,7 +6,7 @@
 
 using namespace geode::prelude;
 
-constexpr float SIZE = 32.f;       // key box size
+constexpr float BOX_SIZE = 32.f;       // key box size
 constexpr float STEP = 35.f;       // box + gap
 constexpr float BAR_H = 14.f;      // KPS / Total boxes
 constexpr float KEYS_Y = BAR_H + 3.f;
@@ -49,15 +49,15 @@ class KeyViewer : public CCNode {
     size_t addKey(int code, std::string const& name) {
         size_t i = m_keys.size();
         auto label = makeLabel(name.c_str());
-        label->limitLabelWidth(SIZE - 6.f, 0.4f, 0.1f);
-        label->setPosition({i * STEP + SIZE / 2, KEYS_Y + SIZE / 2});
+        label->limitLabelWidth(BOX_SIZE - 6.f, 0.4f, 0.1f);
+        label->setPosition({i * STEP + BOX_SIZE / 2, KEYS_Y + BOX_SIZE / 2});
         m_keys.push_back({code, label});
         this->layoutInfo();
         return i;
     }
 
     float totalWidth() {
-        return std::max<size_t>(m_keys.size(), 4) * STEP - (STEP - SIZE);
+        return std::max<size_t>(m_keys.size(), 4) * STEP - (STEP - BOX_SIZE);
     }
 
     void layoutInfo() {
@@ -116,7 +116,7 @@ class KeyViewer : public CCNode {
             float top = std::min(rain.top, RAIN_HEIGHT);
             if (top > rain.bottom) {
                 m_draw->drawRect(
-                    CCRect(rain.key * STEP + 2.f, KEYS_Y + SIZE + rain.bottom, SIZE - 4.f, top - rain.bottom),
+                    CCRect(rain.key * STEP + 2.f, KEYS_Y + BOX_SIZE + rain.bottom, BOX_SIZE - 4.f, top - rain.bottom),
                     {0.85f, 0.85f, 0.85f, 0.9f}, 0.f, {0.f, 0.f, 0.f, 0.f}
                 );
             }
@@ -124,7 +124,7 @@ class KeyViewer : public CCNode {
         std::erase_if(m_rain, [](Rain const& r) { return r.bottom >= RAIN_HEIGHT; });
 
         for (size_t i = 0; i < m_keys.size(); i++) {
-            box(i * STEP, KEYS_Y, SIZE, SIZE, m_keys[i].held);
+            box(i * STEP, KEYS_Y, BOX_SIZE, BOX_SIZE, m_keys[i].held);
         }
         float half = (totalWidth() - 3.f) / 2;
         box(0.f, 0.f, half, BAR_H, false);
