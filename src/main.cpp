@@ -1,6 +1,6 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
-#include <Geode/utils/Keyboard.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
 #include <chrono>
 #include <deque>
 #include <set>
@@ -22,15 +22,13 @@ class KeyViewer : public CCNode {
         bool held = true;
     };
 
-    std::set<int> m_held; // every key or mouse button currently down
+    std::set<int> m_held; // every game button currently down
     std::vector<Rain> m_rain;
     std::deque<std::chrono::steady_clock::time_point> m_presses;
     CCDrawNode* m_draw = nullptr;
     CCLabelBMFont* m_kps = nullptr;
     CCLabelBMFont* m_total = nullptr;
     int m_count = 0;
-    ListenerHandle m_keyboard;
-    ListenerHandle m_mouse;
 
     CCLabelBMFont* makeLabel(float y) {
         auto label = CCLabelBMFont::create("0", "bigFont.fnt");
@@ -38,6 +36,13 @@ class KeyViewer : public CCNode {
         label->setPosition({BAR_W / 2, y});
         this->addChild(label, 1);
         return label;
+    }
+
+public:
+    // releases everything, used when the level restarts
+    void releaseAll() {
+        m_held.clear();
+        for (auto& rain : m_rain) rain.held = false;
     }
 
     void press(int code, bool down) {
@@ -52,6 +57,7 @@ class KeyViewer : public CCNode {
         }
     }
 
+private:
     void rect(float x, float y, float w, float h, float shade, float alpha, float border) {
         m_draw->drawRect(
             CCRect(x, y, w, h),
@@ -105,19 +111,6 @@ class KeyViewer : public CCNode {
         m_kps = makeLabel(BAR_H * 1.5f + 2.f);
         m_total = makeLabel(BAR_H / 2);
 
-        m_keyboard = KeyboardInputEvent().listen([this](KeyboardInputData& data) {
-            if (data.key != KEY_Escape && data.action != KeyboardInputData::Action::Repeat) {
-                this->press(static_cast<int>(data.key), data.action == KeyboardInputData::Action::Press);
-            }
-            return ListenerResult::Propagate;
-        });
-
-        m_mouse = MouseInputEvent().listen([this](MouseInputData& data) {
-            // negative numbers so mouse buttons never clash with key codes
-            this->press(-1 - static_cast<int>(data.button), data.action == MouseInputData::Action::Press);
-            return ListenerResult::Propagate;
-        });
-
         this->scheduleUpdate();
         return true;
     }
@@ -148,5 +141,25 @@ class $modify(PlayLayer) {
         });
         m_uiLayer->addChild(viewer, 100);
         return true;
+    }
+
+    void resetLevel() {
+        PlayLayer::resetLevel();
+        if (!m_uiLayer) return;
+        if (auto node = m_uiLayer->getChildByID("viewer"_spr)) {
+            static_cast<KeyViewer*>(node)->releaseAll();
+        }
+    }
+};
+
+// every click the game receives goes through here: yours or a bot's
+class $modify(GJBaseGameLayer) {
+    void handleButton(bool down, int button, bool isPlayer1) {
+        GJBaseGameLayer::handleButton(down, button, isPlayer1);
+        if (!m_uiLayer) return;
+        if (auto node = m_uiLayer->getChildByID("viewer"_spr)) {
+            // a different number for each button of each player
+            static_cast<KeyViewer*>(node)->press(button * 2 + (isPlayer1 ? 0 : 1), down);
+        }
     }
 };
