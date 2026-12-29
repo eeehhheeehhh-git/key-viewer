@@ -3,33 +3,26 @@
 #include <Geode/utils/Keyboard.hpp>
 #include <chrono>
 #include <deque>
+#include <set>
 
 using namespace geode::prelude;
 
-constexpr float BOX_SIZE = 32.f;       // key box size
-constexpr float STEP = 35.f;       // box + gap
-constexpr float BAR_H = 14.f;      // KPS / Total boxes
-constexpr float KEYS_Y = BAR_H + 3.f;
+constexpr float BOX = 26.f;        // button size
+constexpr float BAR_W = 56.f;      // KPS / Total width
+constexpr float BAR_H = 11.f;
+constexpr float BOX_X = (BAR_W - BOX) / 2;
+constexpr float BOX_Y = BAR_H * 2 + 6.f;
 constexpr float RAIN_SPEED = 120.f;
-constexpr float RAIN_HEIGHT = 110.f;
-constexpr size_t MAX_KEYS = 8;
-constexpr int LEFT_MOUSE = -1;
-constexpr int RIGHT_MOUSE = -2;
+constexpr float RAIN_HEIGHT = 90.f;
 
 class KeyViewer : public CCNode {
-    struct Key {
-        int code;
-        CCLabelBMFont* label;
-        bool held = false;
-    };
     struct Rain {
-        size_t key;
         float bottom = 0.f;
         float top = 0.f;
         bool held = true;
     };
 
-    std::vector<Key> m_keys;
+    std::set<int> m_held; // every key or mouse button currently down
     std::vector<Rain> m_rain;
     std::deque<std::chrono::steady_clock::time_point> m_presses;
     CCDrawNode* m_draw = nullptr;
@@ -39,64 +32,42 @@ class KeyViewer : public CCNode {
     ListenerHandle m_keyboard;
     ListenerHandle m_mouse;
 
-    CCLabelBMFont* makeLabel(char const* text) {
-        auto label = CCLabelBMFont::create(text, "bigFont.fnt");
-        label->setScale(0.3f);
+    CCLabelBMFont* makeLabel(float y) {
+        auto label = CCLabelBMFont::create("0", "bigFont.fnt");
+        label->setScale(0.25f);
+        label->setPosition({BAR_W / 2, y});
         this->addChild(label, 1);
         return label;
     }
 
-    size_t addKey(int code, std::string const& name) {
-        size_t i = m_keys.size();
-        auto label = makeLabel(name.c_str());
-        label->limitLabelWidth(BOX_SIZE - 6.f, 0.4f, 0.1f);
-        label->setPosition({i * STEP + BOX_SIZE / 2, KEYS_Y + BOX_SIZE / 2});
-        m_keys.push_back({code, label});
-        this->layoutInfo();
-        return i;
-    }
-
-    float totalWidth() {
-        return std::max<size_t>(m_keys.size(), 4) * STEP - (STEP - BOX_SIZE);
-    }
-
-    void layoutInfo() {
-        float half = (totalWidth() - 3.f) / 2;
-        m_kps->setPosition({half / 2, BAR_H / 2});
-        m_total->setPosition({half + 3.f + half / 2, BAR_H / 2});
-    }
-
-    void press(int code, std::string const& name, bool down) {
-        size_t i = 0;
-        while (i < m_keys.size() && m_keys[i].code != code) i++;
-        if (i == m_keys.size()) {
-            if (!down || i >= MAX_KEYS) return;
-            i = addKey(code, name);
-        }
-        auto& key = m_keys[i];
-        if (key.held == down) return;
-        key.held = down;
-        key.label->setColor(down ? ccColor3B{0, 0, 0} : ccColor3B{255, 255, 255});
-
+    void press(int code, bool down) {
         if (down) {
+            if (!m_held.insert(code).second) return;
             m_count++;
             m_presses.push_back(std::chrono::steady_clock::now());
-            m_rain.push_back({i});
+            if (m_held.size() == 1) m_rain.push_back({});
         } else {
-            for (auto& rain : m_rain) {
-                if (rain.key == i) rain.held = false;
-            }
+            if (!m_held.erase(code) || !m_held.empty()) return;
+            for (auto& rain : m_rain) rain.held = false;
         }
     }
 
-    void box(float x, float y, float w, float h, bool filled) {
-        float fill = filled ? 0.85f : 0.f;
+    void rect(float x, float y, float w, float h, float shade, float alpha, float border) {
         m_draw->drawRect(
             CCRect(x, y, w, h),
-            {fill, fill, fill, filled ? 0.95f : 0.45f},
-            0.6f,
+            {shade, shade, shade, alpha},
+            border,
             {1.f, 1.f, 1.f, 0.9f}
         );
+    }
+
+    void arrow(float shade) {
+        float cx = BOX_X + BOX / 2;
+        float cy = BOX_Y + BOX / 2;
+        ccColor4F color = {shade, shade, shade, 1.f};
+        CCPoint head[3] = {{cx - 7.f, cy}, {cx + 7.f, cy}, {cx, cy + 8.f}};
+        m_draw->drawPolygon(head, 3, color, 0.f, color);
+        m_draw->drawRect(CCRect(cx - 2.5f, cy - 8.f, 5.f, 8.f), color, 0.f, color);
     }
 
     void update(float dt) override {
@@ -109,26 +80,21 @@ class KeyViewer : public CCNode {
 
         m_draw->clear();
 
-        // rain rising from the keys
         for (auto& rain : m_rain) {
             rain.top += RAIN_SPEED * dt;
             if (!rain.held) rain.bottom += RAIN_SPEED * dt;
             float top = std::min(rain.top, RAIN_HEIGHT);
             if (top > rain.bottom) {
-                m_draw->drawRect(
-                    CCRect(rain.key * STEP + 2.f, KEYS_Y + BOX_SIZE + rain.bottom, BOX_SIZE - 4.f, top - rain.bottom),
-                    {0.85f, 0.85f, 0.85f, 0.9f}, 0.f, {0.f, 0.f, 0.f, 0.f}
-                );
+                rect(BOX_X + 2.f, BOX_Y + BOX + rain.bottom, BOX - 4.f, top - rain.bottom, 0.85f, 0.9f, 0.f);
             }
         }
         std::erase_if(m_rain, [](Rain const& r) { return r.bottom >= RAIN_HEIGHT; });
 
-        for (size_t i = 0; i < m_keys.size(); i++) {
-            box(i * STEP, KEYS_Y, BOX_SIZE, BOX_SIZE, m_keys[i].held);
-        }
-        float half = (totalWidth() - 3.f) / 2;
-        box(0.f, 0.f, half, BAR_H, false);
-        box(half + 3.f, 0.f, half, BAR_H, false);
+        bool lit = !m_held.empty();
+        rect(BOX_X, BOX_Y, BOX, BOX, lit ? 0.9f : 0.f, lit ? 0.95f : 0.45f, 0.6f);
+        arrow(lit ? 0.f : 1.f);
+        rect(0.f, BAR_H + 2.f, BAR_W, BAR_H, 0.f, 0.45f, 0.6f);
+        rect(0.f, 0.f, BAR_W, BAR_H, 0.f, 0.45f, 0.6f);
     }
 
     bool setup() {
@@ -136,33 +102,19 @@ class KeyViewer : public CCNode {
         m_draw = CCDrawNode::create();
         m_draw->setBlendFunc({GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA});
         this->addChild(m_draw);
-        m_kps = makeLabel("KPS 0");
-        m_total = makeLabel("Total 0");
-
-        // keys shown from the start; others appear when first pressed
-        for (auto key : {KEY_Space, KEY_W, KEY_Up}) {
-            addKey(key, Keybind(key, KeyboardModifier::None).toString());
-        }
-        addKey(LEFT_MOUSE, "LMB");
+        m_kps = makeLabel(BAR_H * 1.5f + 2.f);
+        m_total = makeLabel(BAR_H / 2);
 
         m_keyboard = KeyboardInputEvent().listen([this](KeyboardInputData& data) {
             if (data.key != KEY_Escape && data.action != KeyboardInputData::Action::Repeat) {
-                this->press(
-                    static_cast<int>(data.key),
-                    Keybind(data.key, KeyboardModifier::None).toString(),
-                    data.action == KeyboardInputData::Action::Press
-                );
+                this->press(static_cast<int>(data.key), data.action == KeyboardInputData::Action::Press);
             }
             return ListenerResult::Propagate;
         });
 
         m_mouse = MouseInputEvent().listen([this](MouseInputData& data) {
-            bool down = data.action == MouseInputData::Action::Press;
-            if (data.button == MouseInputData::Button::Left) {
-                this->press(LEFT_MOUSE, "LMB", down);
-            } else if (data.button == MouseInputData::Button::Right) {
-                this->press(RIGHT_MOUSE, "RMB", down);
-            }
+            // negative numbers so mouse buttons never clash with key codes
+            this->press(-1 - static_cast<int>(data.button), data.action == MouseInputData::Action::Press);
             return ListenerResult::Propagate;
         });
 
