@@ -58,6 +58,24 @@ public:
     }
 
 private:
+    static bool isHolding(PlayerObject* player, int button) {
+        if (!player) return false;
+        auto it = player->m_holdingButtons.find(button);
+        return it != player->m_holdingButtons.end() && it->second;
+    }
+
+    // the game doesn't always report a release, so ask the players directly
+    void dropReleased() {
+        auto game = PlayLayer::get();
+        if (!game || m_held.empty()) return;
+        std::erase_if(m_held, [game](int code) {
+            return !isHolding(game->m_player1, code / 2) && !isHolding(game->m_player2, code / 2);
+        });
+        if (m_held.empty()) {
+            for (auto& rain : m_rain) rain.held = false;
+        }
+    }
+
     void rect(float x, float y, float w, float h, float shade, float alpha, float border) {
         m_draw->drawRect(
             CCRect(x, y, w, h),
@@ -77,6 +95,7 @@ private:
     }
 
     void update(float dt) override {
+        this->dropReleased();
         auto now = std::chrono::steady_clock::now();
         while (!m_presses.empty() && now - m_presses.front() > std::chrono::seconds(1)) {
             m_presses.pop_front();
@@ -141,6 +160,15 @@ class $modify(PlayLayer) {
         });
         m_uiLayer->addChild(viewer, 100);
         return true;
+    }
+
+    void pauseGame(bool unfocused) {
+        if (m_uiLayer) {
+            if (auto node = m_uiLayer->getChildByID("viewer"_spr)) {
+                static_cast<KeyViewer*>(node)->releaseAll();
+            }
+        }
+        PlayLayer::pauseGame(unfocused);
     }
 
     void resetLevel() {
