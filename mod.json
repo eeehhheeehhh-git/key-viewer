@@ -1,0 +1,14 @@
+{
+  "geode": "6.2.0",
+  "gd": { "win": "2.2091", "android": "2.2091" },
+  "id": "player.key-viewer",
+  "name": "Key Viewer",
+  "version": "v1.0.0",
+  "developer": "Player",
+  "description": "Shows your inputs on screen.",
+  "settings": {
+    "scale": { "type": "float", "name": "Size", "default": 1.0, "min": 0.5, "max": 2.0 },
+    "pos-x": { "type": "float", "name": "Position X", "default": 10, "min": 0, "max": 500 },
+    "pos-y": { "type": "float", "name": "Position Y", "default": 10, "min": 0, "max": 300 }
+  }
+}
