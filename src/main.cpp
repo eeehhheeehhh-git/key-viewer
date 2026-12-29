@@ -71,8 +71,8 @@ public:
 };
 
 class $modify(PlayLayer) {
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
         auto viewer = KeyViewer::create(level->isPlatformer());
         if (!viewer) return true;
         auto mod = Mod::get();
