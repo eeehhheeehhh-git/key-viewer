@@ -1,6 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
+#include <Geode/utils/Keyboard.hpp>
 #include <chrono>
 #include <deque>
 #include <set>
@@ -29,6 +30,19 @@ class KeyViewer : public CCNode {
     CCLabelBMFont* m_kps = nullptr;
     CCLabelBMFont* m_total = nullptr;
     int m_count = 0;
+    std::set<int> m_physical; // keys and mouse buttons seen going down
+    ListenerHandle m_keyboard;
+    ListenerHandle m_mouse;
+
+    // backup for a release the game ignores, e.g. a hold from before the start
+    void physical(int code, bool down) {
+        if (down) {
+            m_physical.insert(code);
+            return;
+        }
+        m_physical.erase(code);
+        if (m_physical.empty()) this->releaseAll();
+    }
 
     CCLabelBMFont* makeLabel(float y) {
         auto label = CCLabelBMFont::create("0", "bigFont.fnt");
@@ -136,6 +150,18 @@ private:
         this->addChild(m_draw);
         m_kps = makeLabel(BAR_H * 1.5f + 2.f);
         m_total = makeLabel(BAR_H / 2);
+
+        // these only ever release the button, they never count a click
+        m_keyboard = KeyboardInputEvent().listen([this](KeyboardInputData& data) {
+            if (data.action != KeyboardInputData::Action::Repeat) {
+                this->physical(static_cast<int>(data.key), data.action == KeyboardInputData::Action::Press);
+            }
+            return ListenerResult::Propagate;
+        });
+        m_mouse = MouseInputEvent().listen([this](MouseInputData& data) {
+            this->physical(-1 - static_cast<int>(data.button), data.action == MouseInputData::Action::Press);
+            return ListenerResult::Propagate;
+        });
 
         this->scheduleUpdate();
         return true;
