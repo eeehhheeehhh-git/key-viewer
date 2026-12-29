@@ -45,6 +45,13 @@ public:
         for (auto& rain : m_rain) rain.held = false;
     }
 
+    // a new attempt starts from zero
+    void resetCount() {
+        m_count = 0;
+        m_presses.clear();
+        m_rain.clear();
+    }
+
     void press(int code, bool down) {
         if (down) {
             if (!m_held.insert(code).second) return;
@@ -172,11 +179,15 @@ class $modify(PlayLayer) {
     }
 
     void resetLevel() {
-        PlayLayer::resetLevel();
-        if (!m_uiLayer) return;
-        if (auto node = m_uiLayer->getChildByID("viewer"_spr)) {
-            static_cast<KeyViewer*>(node)->releaseAll();
+        // reset first, so a click made as the new attempt starts still counts
+        if (m_uiLayer) {
+            if (auto node = m_uiLayer->getChildByID("viewer"_spr)) {
+                auto viewer = static_cast<KeyViewer*>(node);
+                viewer->releaseAll();
+                viewer->resetCount();
+            }
         }
+        PlayLayer::resetLevel();
     }
 };
 
